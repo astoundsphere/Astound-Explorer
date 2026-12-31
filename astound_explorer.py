@@ -1,6 +1,8 @@
 import sys
 import json
 import os
+import tempfile
+import subprocess
 import urllib.request
 import urllib.parse
 from datetime import datetime
@@ -15,10 +17,13 @@ from PyQt6.QtWidgets import (
 from PyQt6.QtWebEngineWidgets import QWebEngineView
 from PyQt6.QtWebEngineCore import QWebEngineProfile, QWebEngineSettings
 
+CURRENT_VERSION = "2.1.1"
+GITHUB_USER = "astoundsphere"
+GITHUB_REPO = "Astound-Explorer"
+VERSION_URL = f"https://githubusercontent.com{GITHUB_USER}/{GITHUB_REPO}/main/version.json"
 
 DATA_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "astound_data.json")
 GOOGLE_HOME = "https://google.com"
-
 
 class LiveSearchWorker(QThread):
     suggestions_ready = pyqtSignal(list)
@@ -40,7 +45,6 @@ class LiveSearchWorker(QThread):
         except Exception:
             pass
 
-
 class AstoundTab(QWebEngineView):
     def __init__(self, main_window):
         super().__init__()
@@ -60,19 +64,24 @@ class AstoundTab(QWebEngineView):
     def createWindow(self, _type):
         return self.main_window.add_new_tab()
 
-
 class AstoundExplorer(QMainWindow):
     def __init__(self):
         super().__init__()
-        self.setWindowTitle("Astound Explorer 2.1")
+        self.setWindowTitle("Astound Explorer")
         self.resize(1340, 860)
 
         self.data = self.load_data()
         self.is_loading = False
         self.search_worker = None
 
-        # High-efficiency low-bloat Chromium profile
+        # High-efficiency low-bloat Chromium profile with standard Chrome User-Agent
         profile = QWebEngineProfile.defaultProfile()
+        profile.setHttpUserAgent(
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+            "AppleWebKit/537.36 (KHTML, like Gecko) "
+            "Chrome/131.0.0.0 Safari/537.36"
+        )
+        profile.setPersistentCookiesPolicy(QWebEngineProfile.PersistentCookiesPolicy.AllowPersistentCookies)
         profile.setHttpCacheType(QWebEngineProfile.HttpCacheType.MemoryHttpCache)
         profile.setHttpCacheMaximumSize(64 * 1024 * 1024)
         profile.downloadRequested.connect(self.handle_download)
@@ -98,7 +107,7 @@ class AstoundExplorer(QMainWindow):
         self.navbar.addWidget(self.back_btn)
         self.navbar.addWidget(self.forward_btn)
 
-        # Chrome-grade Unified Address Capsule
+        # Unified Address Capsule
         self.url_capsule = QWidget()
         self.url_capsule.setObjectName("UrlCapsule")
         capsule_layout = QHBoxLayout(self.url_capsule)
@@ -131,7 +140,6 @@ class AstoundExplorer(QMainWindow):
         self.search_timer.setInterval(150)
         self.search_timer.timeout.connect(self.fetch_live_suggestions)
 
-
         self.fav_add_btn = QPushButton("☆")
         self.fav_add_btn.setObjectName("InlineBtn")
         self.fav_add_btn.setFixedSize(26, 26)
@@ -148,7 +156,7 @@ class AstoundExplorer(QMainWindow):
 
         self.navbar.addWidget(self.url_capsule)
 
-        # IE11 / Chrome Utility Cluster
+        # Utility Cluster
         self.home_btn = self.create_nav_btn("⌂", "Home (Google)", self.navigate_home)
         self.navbar.addWidget(self.home_btn)
 
@@ -162,7 +170,7 @@ class AstoundExplorer(QMainWindow):
         self.new_tab_btn.setObjectName("AccentNavBtn")
         self.navbar.addWidget(self.new_tab_btn)
 
-        self.tools_btn = self.create_nav_btn("⚙", "Settings, Themes & About", None)
+        self.tools_btn = self.create_nav_btn("⚙", "Settings, Themes & Updates", None)
         self.tools_menu = QMenu(self)
         self.tools_btn.setMenu(self.tools_menu)
         self.setup_tools_menu()
@@ -176,7 +184,7 @@ class AstoundExplorer(QMainWindow):
         self.addToolBar(self.bookmarks_bar)
         self.refresh_bookmarks_bar()
 
-        # Thin Chrome-style Progress Line
+        # Thin Progress Line
         self.progress_bar = QProgressBar(self)
         self.progress_bar.setMaximumHeight(3)
         self.progress_bar.setTextVisible(False)
@@ -196,10 +204,9 @@ class AstoundExplorer(QMainWindow):
         self.setStatusBar(self.status)
 
         self.setup_shortcuts()
-        self.apply_theme(self.data.get("theme", "aero"))
+        self.apply_theme(self.data.get("theme", "crystal"))
 
         self.add_new_tab(QUrl(GOOGLE_HOME), "Google")
-
 
     def create_nav_btn(self, text, tooltip, callback):
         btn = QPushButton(text)
@@ -212,7 +219,7 @@ class AstoundExplorer(QMainWindow):
 
     def load_data(self):
         default_data = {
-            "theme": "aero",
+            "theme": "crystal",
             "live_search": True,
             "bookmarks": [
                 {"title": "Google", "url": "https://google.com"},
@@ -276,7 +283,6 @@ class AstoundExplorer(QMainWindow):
         self.data["downloads"].insert(0, {"file": filename, "time": timestamp})
         self.data["downloads"] = self.data["downloads"][:25]
         self.save_data()
-
 
     def toggle_bookmark(self):
         browser = self.current_browser()
@@ -382,14 +388,13 @@ class AstoundExplorer(QMainWindow):
         self.save_data()
         self.status.showMessage("Browsing history cleared.", 3000)
 
-
     def setup_tools_menu(self):
         theme_menu = self.tools_menu.addMenu("🎨 Browser Theme")
-        aero_act = theme_menu.addAction("Windows Aero Glass (Gloss)")
-        aero_act.triggered.connect(lambda: self.switch_theme("aero"))
-        luna_act = theme_menu.addAction("Windows XP Luna (Classic Blue)")
-        luna_act.triggered.connect(lambda: self.switch_theme("luna"))
-        dark_act = theme_menu.addAction("Midnight Dark Mode")
+        crystal_act = theme_menu.addAction("Crystal Glass (Gloss)")
+        crystal_act.triggered.connect(lambda: self.switch_theme("crystal"))
+        royale_act = theme_menu.addAction("Retro Royale Blue")
+        royale_act.triggered.connect(lambda: self.switch_theme("royale"))
+        dark_act = theme_menu.addAction("Midnight Dark")
         dark_act.triggered.connect(lambda: self.switch_theme("dark"))
 
         self.live_search_act = self.tools_menu.addAction("⚡ Enable Live Search Suggestions")
@@ -413,8 +418,64 @@ class AstoundExplorer(QMainWindow):
 
         self.tools_menu.addSeparator()
 
-        about_act = self.tools_menu.addAction("About Astound Explorer 2.1")
+        update_act = self.tools_menu.addAction("🔄 Check for Updates...")
+        update_act.triggered.connect(self.check_for_updates)
+
+        about_act = self.tools_menu.addAction("About Astound Explorer")
         about_act.triggered.connect(self.show_about_dialog)
+
+    def check_for_updates(self):
+        try:
+            self.status.showMessage("Checking GitHub for updates...", 3000)
+            req = urllib.request.Request(VERSION_URL, headers={"User-Agent": "Mozilla/5.0"})
+            with urllib.request.urlopen(req, timeout=4) as resp:
+                info = json.loads(resp.read().decode("utf-8"))
+                latest_ver = info.get("version", CURRENT_VERSION)
+                download_url = info.get("exe_url", "")
+
+            if latest_ver == CURRENT_VERSION:
+                QMessageBox.information(
+                    self, "Up to Date",
+                    f"Astound Explorer (v{CURRENT_VERSION}) is already up to date!"
+                )
+                return
+
+            reply = QMessageBox.question(
+                self, "Update Available",
+                f"Astound Explorer <b>v{latest_ver}</b> is available!<br>"
+                "Would you like to download and restart to apply the update now?",
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.No
+            )
+            if reply != QMessageBox.StandardButton.Yes or not download_url:
+                return
+
+            if not getattr(sys, "frozen", False):
+                QMessageBox.information(
+                    self, "Script Mode",
+                    "Auto-update replaces the packaged AstoundExplorer.exe binary."
+                )
+                return
+
+            self.status.showMessage(f"Downloading v{latest_ver}...", 10000)
+            QApplication.processEvents()
+            temp_exe = os.path.join(tempfile.gettempdir(), "AstoundExplorer_new.exe")
+            urllib.request.urlretrieve(download_url, temp_exe)
+
+            current_exe = sys.executable
+            bat_path = os.path.join(tempfile.gettempdir(), "astound_updater.bat")
+            with open(bat_path, "w") as bat:
+                bat.write(
+                    f'@echo off\n'
+                    f'timeout /t 2 /nobreak > nul\n'
+                    f'move /y "{temp_exe}" "{current_exe}"\n'
+                    f'start "" "{current_exe}"\n'
+                    f'del "%~f0"\n'
+                )
+
+            subprocess.Popen(["cmd", "/c", bat_path], creationflags=0x08000000)
+            QApplication.quit()
+        except Exception as e:
+            QMessageBox.warning(self, "Update Check Failed", f"Could not check for updates:\n{e}")
 
     def toggle_live_search(self, checked):
         self.data["live_search"] = checked
@@ -439,18 +500,18 @@ class AstoundExplorer(QMainWindow):
         self.data["theme"] = theme_name
         self.save_data()
         self.apply_theme(theme_name)
-        names = {"aero": "Windows Aero Glass", "luna": "Windows XP Luna", "dark": "Midnight Dark"}
+        names = {"crystal": "Crystal Glass", "royale": "Retro Royale Blue", "dark": "Midnight Dark"}
         self.status.showMessage(f"Theme applied: {names.get(theme_name, theme_name)}", 3000)
 
     def show_about_dialog(self):
         QMessageBox.about(
             self,
-            "About Astound Explorer 2.1",
-            "<h3>Astound Explorer 2.1</h3>"
-            "<p><b>Release:</b> Version 2.1 (Streamlined Production Edition)<br>"
-            "<b>Engine:</b> Chromium WebEngine (64MB Ultra-Low-Bloat Profile)<br>"
-            "<b>Default Search:</b> Google + Real-Time Live Suggestions</p>"
-            "<p>Built to combine Chrome-level speed and usability with the clean, distraction-free elegance of classic Windows browsers.</p>"
+            "About Astound Explorer",
+            f"<h3>Astound Explorer</h3>"
+            f"<p><b>Version:</b> {CURRENT_VERSION} (Streamlined Production Edition)<br>"
+            f"<b>Engine:</b> Chromium WebEngine (64MB Ultra-Low-Bloat Profile)<br>"
+            f"<b>Default Search:</b> Google + Real-Time Live Suggestions</p>"
+            f"<p>A fast, lightweight, distraction-free desktop web browser built for speed and simplicity.</p>"
         )
 
     def setup_shortcuts(self):
@@ -470,7 +531,6 @@ class AstoundExplorer(QMainWindow):
             action.setShortcut(QKeySequence(key))
             action.triggered.connect(func)
             self.addAction(action)
-
 
     def apply_theme(self, theme_name):
         if theme_name == "dark":
@@ -527,7 +587,7 @@ class AstoundExplorer(QMainWindow):
                 QMenu::item:selected { background-color: #1F6FEB; color: #FFFFFF; }
                 QStatusBar { background-color: #161B22; color: #8B949E; border-top: 1px solid #30363D; font-size: 11px; }
             """)
-        elif theme_name == "luna":
+        elif theme_name == "royale":
             self.setStyleSheet("""
                 QMainWindow { background-color: #ECE9D8; }
                 QToolBar {
@@ -595,9 +655,8 @@ class AstoundExplorer(QMainWindow):
                 QStatusBar { background-color: #ECE9D8; color: #000000; border-top: 1px solid #ACA899; font-size: 11px; }
             """)
 
-
         else:
-            # Enhanced Windows Aero Glass Gloss Theme
+            # Crystal Glass Gloss Theme
             self.setStyleSheet("""
                 QMainWindow { background-color: #D9E8F7; }
                 QToolBar {
@@ -760,10 +819,9 @@ class AstoundExplorer(QMainWindow):
             self.progress_bar.hide()
             self.status.showMessage("Done")
 
-
 if __name__ == "__main__":
     app = QApplication(sys.argv)
-    app.setApplicationName("Astound Explorer 2.1")
+    app.setApplicationName("Astound Explorer")
     window = AstoundExplorer()
     window.show()
     sys.exit(app.exec())
