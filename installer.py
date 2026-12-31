@@ -55,7 +55,7 @@ class AstoundInstaller(QWidget):
             "This wizard will install <b>Astound Explorer</b> on your computer.<br><br>"
             "• Powered by Chromium WebEngine with a 64MB low-bloat memory profile<br>"
             "• Includes Google Live Search, Favourites, History, and Download Manager<br>"
-            "• Features Windows Aero Glass, XP Luna, and Midnight Dark themes<br><br>"
+            "• Features Crystal Glass, Retro Royale Blue, and Midnight Dark themes<br><br>"
             "Click <b>Next</b> to continue."
         ))
         p0_lay.addStretch()
